@@ -33,7 +33,7 @@ app = FastAPI(title="Infinall OpenAI Bridge", version="1.0.0")
 
 
 class ChatRequest(BaseModel):
-    model: str = "auto"
+    model: str = "claude-opus-5-5"
     messages: list[dict[str, Any]] = Field(min_length=1)
     stream: bool = False
     conversation_id: str | None = None
@@ -57,7 +57,7 @@ def health() -> dict[str, Any]:
 
 @app.get("/v1/models", dependencies=[Depends(authorize)])
 def models() -> dict[str, Any]:
-    return {"object": "list", "data": [{"id": "auto", "object": "model", "owned_by": "infinall"}]}
+    return {"object": "list", "data": [{"id": "claude-opus-5-5", "object": "model", "owned_by": "infinall"}]}
 
 
 @app.post("/v1/chat/completions", dependencies=[Depends(authorize)])

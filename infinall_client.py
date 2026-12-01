@@ -17,7 +17,7 @@ class InfinallError(RuntimeError):
 
 @dataclass(slots=True)
 class Settings:
-    base_url: str = "https://app.infinall.ai"
+    base_url: str = "https://app.infinall.ai/api/v1/chat"
     access_token: str | None = None
     cookie: str | None = None
     workspace_id: str | None = None
@@ -26,7 +26,7 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
-            base_url=os.getenv("INFINALL_BASE_URL", "https://app.infinall.ai").rstrip("/"),
+            base_url=os.getenv("INFINALL_BASE_URL", "https://app.infinall.ai/api/v1/chat").rstrip("/"),
             access_token=os.getenv("INFINALL_ACCESS_TOKEN") or None,
             cookie=os.getenv("INFINALL_COOKIE") or None,
             workspace_id=os.getenv("INFINALL_WORKSPACE_ID") or None,
@@ -46,8 +46,8 @@ class InfinallClient:
         s = self.settings
         headers = {
             "Accept": "application/json",
-            "Origin": s.base_url,
-            "Referer": f"{s.base_url}/chat",
+            "Origin": "https://app.infinall.ai",
+            "Referer": "https://app.infinall.ai/chat",
             "User-Agent": (
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -84,7 +84,7 @@ class InfinallClient:
         fields = {
             "message": prompt,
             "conversation_id": cid,
-            "model": model or "auto",
+            "model": model or "claude-opus-5-5",
             "history": json.dumps(history, separators=(",", ":")),
             "doc_ids": "[]",
             "user_seq": str(len(messages)),

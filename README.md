@@ -4,8 +4,8 @@ Bridge lokal yang mengubah chat web `app.infinall.ai` menjadi endpoint OpenAI-co
 
 Reverse engineering mengikuti workflow [reverse-api-engineer](https://github.com/kalil0321/reverse-api-engineer): bundle ChatShell situs menunjukkan dua request berikut.
 
-1. `POST /api/chat` dengan form-data memulai chat dan mengembalikan `run_id`.
-2. `GET /api/runs/{run_id}/events?after=0` mengembalikan SSE; delta jawaban berupa string dan event JSON dipakai untuk status/error/selesai.
+1. `POST /api/v1/chat/api/chat` dengan form-data memulai chat dan mengembalikan `run_id`.
+2. `GET /api/v1/chat/api/runs/{run_id}/events?after=0` mengembalikan SSE; delta jawaban berupa string dan event JSON dipakai untuk status/error/selesai.
 
 ## Setup
 
@@ -43,7 +43,7 @@ Non-streaming, OpenAI-compatible:
 curl.exe http://127.0.0.1:8000/v1/chat/completions `
   -H "Authorization: Bearer change-this-local-password" `
   -H "Content-Type: application/json" `
-  -d '{\"model\":\"auto\",\"messages\":[{\"role\":\"user\",\"content\":\"Jawab singkat: apa itu API?\"}]}'
+  -d '{\"model\":\"claude-opus-5-5\",\"messages\":[{\"role\":\"user\",\"content\":\"Jawab singkat: apa itu API?\"}]}'
 ```
 
 Streaming:
@@ -52,14 +52,14 @@ Streaming:
 curl.exe -N http://127.0.0.1:8000/v1/chat/completions `
   -H "Authorization: Bearer change-this-local-password" `
   -H "Content-Type: application/json" `
-  -d '{\"model\":\"auto\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Jawab singkat: apa itu API?\"}]}'
+  -d '{\"model\":\"claude-opus-5-5\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"Jawab singkat: apa itu API?\"}]}'
 ```
 
 Untuk melanjutkan conversation tertentu, tambahkan `"conversation_id":"conversation-..."`. Jika dihilangkan, bridge membuat UUID baru. Metadata `conversation_id` dan `run_id` disertakan pada respons non-streaming dan event pertama streaming.
 
 ## OpenAI SDK
 
-Arahkan `base_url` ke `http://127.0.0.1:8000/v1`, `api_key` ke `API_KEY` lokal, dan `model` ke `auto`.
+Arahkan `base_url` ke `http://127.0.0.1:8000/v1`, `api_key` ke `API_KEY` lokal, dan `model` ke `claude-opus-5-5`.
 
 ## Batasan
 

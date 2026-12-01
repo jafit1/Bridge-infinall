@@ -8,7 +8,7 @@ client = OpenAI(
     api_key=os.environ["API_KEY"],
 )
 response = client.chat.completions.create(
-    model="auto",
+    model="claude-opus-5-5",
     messages=[{"role": "user", "content": "Jelaskan API dalam satu kalimat."}],
 )
 print(response.choices[0].message.content)
