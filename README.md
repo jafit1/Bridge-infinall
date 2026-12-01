@@ -19,7 +19,7 @@ Copy-Item .env.example .env
 Isi `.env` memakai salah satu credential:
 
 - `INFINALL_ACCESS_TOKEN`: access token dari sesi browser yang sedang login; atau
-- `INFINALL_COOKIE`: isi header `Cookie` lengkap untuk `app.infinall.ai`.
+- `INFINALL_COOKIE`: cukup `refresh_token=...` dari sesi login. Bridge otomatis menukarnya menjadi access token melalui `POST /api/v1/auth/refresh`, termasuk saat access token kedaluwarsa.
 
 Jangan commit `.env` atau token asli. `API_KEY` adalah password terpisah untuk bridge lokal. Server membaca `.env` otomatis saat start:
 
@@ -63,7 +63,7 @@ Arahkan `base_url` ke `http://127.0.0.1:8000/v1`, `api_key` ke `API_KEY` lokal, 
 
 ## Batasan
 
-- Token/cookie dapat kedaluwarsa. Respons 401/403 berarti credential harus diperbarui dari sesi login baru.
+- Access token disimpan di memory dan dipakai ulang selama 12 menit; refresh token ditukar otomatis, termasuk rotasi cookie dari server. Token/cookie dapat kedaluwarsa atau direvoke. Respons 401/403 setelah refresh berarti credential harus diperbarui dari sesi login baru.
 - Hanya chat teks yang di-bridge. Upload, image generation, connectors, approvals, dan fitur workspace lain tidak diproxy.
 - Ini bridge tidak resmi dan bergantung pada kontrak internal situs; perubahan frontend/backend Infinall dapat mengubah format request atau SSE.
 - Jangan expose port ke internet tanpa `API_KEY`, TLS, dan access control tambahan.

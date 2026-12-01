@@ -1,8 +1,10 @@
 """Minimal async client for Infinall's web chat transport."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import time
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -35,12 +37,61 @@ class Settings:
 
 
 class InfinallClient:
+    _shared_access_token: str | None = None
+    _shared_refresh_cookie: str | None = None
+    _shared_token_fetched_at = 0.0
+
     def __init__(self, settings: Settings):
         if not settings.access_token and not settings.cookie:
             raise InfinallError(
                 "Set INFINALL_ACCESS_TOKEN or INFINALL_COOKIE before starting the API."
             )
         self.settings = settings
+        cls = type(self)
+        if settings.access_token:
+            cls._shared_access_token = settings.access_token
+            cls._shared_token_fetched_at = time.time()
+        if settings.cookie:
+            cls._shared_refresh_cookie = settings.cookie
+        self._access_token = cls._shared_access_token
+
+    async def _ensure_access_token(self, force_refresh: bool = False) -> None:
+        cls = type(self)
+        # Access tokens currently live 15 minutes. Reuse one for 12 minutes.
+        fresh = cls._shared_access_token and time.time() - cls._shared_token_fetched_at < 720
+        if fresh and not force_refresh:
+            self._access_token = cls._shared_access_token
+            return
+        cookie = cls._shared_refresh_cookie or self.settings.cookie
+        if not cookie:
+            raise InfinallError("No access token or refresh cookie is configured.")
+        for attempt in range(3):
+            async with httpx.AsyncClient(timeout=self.settings.timeout_seconds) as client:
+                response = await client.post(
+                    "https://app.infinall.ai/api/v1/auth/refresh",
+                    headers={
+                        "Cookie": cookie,
+                        "Origin": "https://app.infinall.ai",
+                        "Referer": "https://app.infinall.ai/chat",
+                    },
+                )
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt < 2:
+                    await asyncio.sleep(2 ** attempt)
+                    continue
+            break
+        if not response.is_success:
+            raise InfinallError(f"Infinall credential refresh failed ({response.status_code}); service unavailable or login required.")
+        try:
+            self._access_token = response.json()["data"]["accessToken"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise InfinallError("Infinall refresh returned no access token.") from exc
+        cls._shared_access_token = self._access_token
+        cls._shared_token_fetched_at = time.time()
+        rotated = response.cookies.get("refresh_token")
+        if rotated:
+            cls._shared_refresh_cookie = f"refresh_token={rotated}"
+            self.settings.cookie = cls._shared_refresh_cookie
 
     def _headers(self) -> dict[str, str]:
         s = self.settings
@@ -53,8 +104,8 @@ class InfinallClient:
                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             ),
         }
-        if s.access_token:
-            headers["Authorization"] = f"Bearer {s.access_token}"
+        if self._access_token:
+            headers["Authorization"] = f"Bearer {self._access_token}"
         if s.cookie:
             headers["Cookie"] = s.cookie
         if s.workspace_id:
@@ -92,12 +143,22 @@ class InfinallClient:
             "title": prompt.strip()[:80],
             "time_zone": "UTC",
         }
+        await self._ensure_access_token()
         async with httpx.AsyncClient(timeout=self.settings.timeout_seconds) as client:
-            response = await client.post(
-                f"{self.settings.base_url}/api/chat",
-                headers=self._headers(),
-                data=fields,
-            )
+            for attempt in range(3):
+                response = await client.post(
+                    f"{self.settings.base_url}/api/chat",
+                    headers=self._headers(),
+                    data=fields,
+                )
+                if response.status_code == 401 and self.settings.cookie:
+                    await self._ensure_access_token(force_refresh=True)
+                    continue
+                if response.status_code == 429 or response.status_code >= 500:
+                    if attempt < 2:
+                        await asyncio.sleep(2 ** attempt)
+                        continue
+                break
         if response.status_code in {401, 403}:
             raise InfinallError("Infinall rejected the credential; login again and update it.")
         if not response.is_success:
@@ -110,6 +171,7 @@ class InfinallClient:
 
     async def stream_answer(self, run_id: str) -> AsyncIterator[str]:
         after = 0
+        await self._ensure_access_token()
         async with httpx.AsyncClient(timeout=self.settings.timeout_seconds) as client:
             while True:
                 async with client.stream(
