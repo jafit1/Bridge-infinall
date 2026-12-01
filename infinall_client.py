@@ -227,13 +227,14 @@ class InfinallClient:
                                 try:
                                     event = json.loads(text)
                                 except json.JSONDecodeError:
+                                    event = None
+                                if isinstance(event, dict) and "type" in event:
+                                    event_type = event.get("type")
+                                    if event_type == "error":
+                                        raise InfinallError(str(event.get("message", "Infinall run failed.")))
+                                    if event_type == "run_end":
+                                        return
                                     continue
-                                event_type = event.get("type")
-                                if event_type == "error":
-                                    raise InfinallError(str(event.get("message", "Infinall run failed.")))
-                                if event_type == "run_end":
-                                    return
-                                continue
                             yield text
 
 

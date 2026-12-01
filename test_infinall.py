@@ -68,6 +68,8 @@ class SseTests(unittest.TestCase):
 
     def test_json_encoded_text_delta_is_decoded(self):
         self.assertEqual(parse_sse_event('id: 4\ndata: "tool_call>{\\"name"'), (4, 'tool_call>{"name'))
+        self.assertEqual(parse_sse_event('id: 6\ndata: "{\\"filePath\\":\\"pro"'), (6, '{"filePath":"pro'))
+        self.assertEqual(parse_sse_event('id: 7\ndata: "of-tool.txt\\",\\""'), (7, 'of-tool.txt","'))
 
     def test_json_event(self):
         event_id, data = parse_sse_event('id: 9\ndata: {"type":"run_end"}')

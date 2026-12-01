@@ -57,6 +57,12 @@ curl.exe -N http://127.0.0.1:8000/v1/chat/completions `
 
 Untuk melanjutkan conversation tertentu, tambahkan `"conversation_id":"conversation-..."`. Jika dihilangkan, bridge membuat UUID baru. Metadata `conversation_id` dan `run_id` disertakan pada respons non-streaming dan event pertama streaming.
 
+## Tool calling
+
+Request `tools` memakai format function calling OpenAI. Bridge menyisipkan schema tool ke prompt, meminta model membalas blok `<tool_call>`, lalu mengubahnya menjadi `tool_calls` standar OpenAI. OpenCode mengeksekusi tool tersebut secara lokal dan mengirim hasilnya sebagai pesan `role: tool` pada request berikutnya.
+
+`tool_choice: "none"` didukung. Tool yang tidak ada di schema diabaikan. Streaming ditahan sampai run selesai agar tool calls dapat diparse utuh.
+
 ## OpenAI SDK
 
 Arahkan `base_url` ke `http://127.0.0.1:8000/v1`, `api_key` ke `API_KEY` lokal, dan `model` ke `claude-opus-5-5`.
