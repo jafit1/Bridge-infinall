@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import tempfile
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -12,9 +13,34 @@ from typing import Any
 
 import httpx
 
+from tool_protocol import prepare_messages
+
+
+STATE_FILE = os.path.join(os.path.dirname(__file__), ".infinall-auth.json")
+
 
 class InfinallError(RuntimeError):
     pass
+
+
+def load_auth_state() -> dict[str, Any]:
+    try:
+        with open(STATE_FILE, encoding="utf-8") as file:
+            state = json.load(file)
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_auth_state(token: str, cookie: str, fetched_at: float) -> None:
+    payload = {"access_token": token, "refresh_cookie": cookie, "fetched_at": fetched_at}
+    try:
+        fd, temporary = tempfile.mkstemp(dir=os.path.dirname(STATE_FILE), suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            json.dump(payload, file)
+        os.replace(temporary, STATE_FILE)
+    except OSError:
+        pass
 
 
 @dataclass(slots=True)
@@ -27,10 +53,11 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        state = load_auth_state()
         return cls(
             base_url=os.getenv("INFINALL_BASE_URL", "https://app.infinall.ai/api/v1/chat").rstrip("/"),
-            access_token=os.getenv("INFINALL_ACCESS_TOKEN") or None,
-            cookie=os.getenv("INFINALL_COOKIE") or None,
+            access_token=state.get("access_token") or os.getenv("INFINALL_ACCESS_TOKEN") or None,
+            cookie=state.get("refresh_cookie") or os.getenv("INFINALL_COOKIE") or None,
             workspace_id=os.getenv("INFINALL_WORKSPACE_ID") or None,
             timeout_seconds=float(os.getenv("INFINALL_TIMEOUT_SECONDS", "90")),
         )
@@ -50,7 +77,8 @@ class InfinallClient:
         cls = type(self)
         if settings.access_token:
             cls._shared_access_token = settings.access_token
-            cls._shared_token_fetched_at = time.time()
+            state = load_auth_state()
+            cls._shared_token_fetched_at = float(state.get("fetched_at") or time.time())
         if settings.cookie:
             cls._shared_refresh_cookie = settings.cookie
         self._access_token = cls._shared_access_token
@@ -92,6 +120,11 @@ class InfinallClient:
         if rotated:
             cls._shared_refresh_cookie = f"refresh_token={rotated}"
             self.settings.cookie = cls._shared_refresh_cookie
+        save_auth_state(
+            cls._shared_access_token,
+            cls._shared_refresh_cookie or cookie,
+            cls._shared_token_fetched_at,
+        )
 
     def _headers(self) -> dict[str, str]:
         s = self.settings
@@ -117,19 +150,13 @@ class InfinallClient:
         messages: list[dict[str, Any]],
         model: str,
         conversation_id: str | None = None,
+        tools: list[dict[str, Any]] | None = None,
     ) -> tuple[str, str]:
         cid = conversation_id or f"conversation-{uuid.uuid4()}"
-        history = [
-            {"role": m["role"], "content": m.get("content", ""), "pinned": False}
-            for m in messages[:-1]
-            if m.get("role") in {"user", "assistant", "system"}
-        ]
-        prompt = next(
-            (m.get("content", "") for m in reversed(messages) if m.get("role") == "user"),
-            "",
-        )
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise InfinallError("The last user message must contain non-empty text.")
+        prepared_history, prompt = prepare_messages(messages, tools or [])
+        history = [{**item, "pinned": False} for item in prepared_history]
+        if not prompt.strip():
+            raise InfinallError("The current request must contain non-empty text.")
 
         # This is the multipart contract used by the site's own ChatShell bundle.
         fields = {

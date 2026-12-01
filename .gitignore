@@ -1,4 +1,6 @@
 .env
+.infinall-auth.json
+.infinall-auth.json.tmp
 .venv/
 __pycache__/
 *.pyc
