@@ -66,6 +66,9 @@ class SseTests(unittest.TestCase):
     def test_text_delta_and_cursor(self):
         self.assertEqual(parse_sse_event("id: 42\ndata: hello"), (42, "hello"))
 
+    def test_json_encoded_text_delta_is_decoded(self):
+        self.assertEqual(parse_sse_event('id: 4\ndata: "tool_call>{\\"name"'), (4, 'tool_call>{"name'))
+
     def test_json_event(self):
         event_id, data = parse_sse_event('id: 9\ndata: {"type":"run_end"}')
         self.assertEqual(event_id, 9)

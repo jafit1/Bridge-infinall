@@ -249,4 +249,11 @@ def parse_sse_event(raw: str) -> tuple[int | None, str | None]:
                 pass
         elif data is None and line.startswith("data:"):
             data = line[5:].strip()
+    if data and data.startswith('"'):
+        try:
+            decoded = json.loads(data)
+            if isinstance(decoded, str):
+                data = decoded
+        except json.JSONDecodeError:
+            pass
     return event_id, data
